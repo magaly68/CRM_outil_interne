@@ -43,6 +43,10 @@ const seed = {
       date: today,
       time: "09:00",
       type: "Opportunité",
+      linkedTo: {
+        type: "opportunity",
+        id: 1,
+      }
       done: false,
     },
     {
@@ -54,7 +58,20 @@ const seed = {
       done: false,
     },
   ],
-  projects: [],
+  projects: [
+    { 
+      id: 1,
+      title: "Refonte de site vitrine",
+      contact:"",
+      compagny:"",
+      amount: 4800,
+      stage: "qualification",
+      createAt: "2026-09-01",
+      lastContact: "2026-09-05",
+      nextAction: "Relancer après devis",
+      probability: 70,
+    }
+  ],
 };
 let db = JSON.parse(localStorage.getItem(key)) || seed,
   selectedProject = db.projects[0]?.id,
@@ -193,6 +210,7 @@ function fields(type) {
         ["type", "Type", "text"],
         ["date", "Échéance", "date", 1],
         ["time", "Heure", "time"],
+        ["opportunityId", "opportunité associée", "select"],
       ],
       appointment: [
         ["title", "Rendez-vous", "text", 1],
