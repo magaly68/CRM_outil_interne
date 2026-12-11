@@ -46,7 +46,7 @@ const seed = {
       linkedTo: {
         type: "opportunity",
         id: 1,
-      }
+      },
       done: false,
     },
     {
