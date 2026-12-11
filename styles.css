@@ -1,17 +1,27 @@
 :root {
+  /* Couleurs ZenStyle */
   --zs-color-text: #1b2940;
   --zs-color-muted: #708096;
-  --zs-color-backgrund: #f7f8f4;
+  --zs-color-background: #f7f8f4;
   --zs-color-border: #e4e8e2;
-
   --zs-color-primary: #157a67;
+  --zs-color-mint: #daf1e8;
+
+  /* Rayons ZenStyle */
   --zs-radius-sm: 8px;
   --zs-radius-md: 12px;
   --zs-radius-lg: 14px;
   --zs-radius-xl: 20px;
- 
-  --mint: #daf1e8;
+
+  /* Compatibilité ClairCRM */
+  --ink: var(--zs-color-text);
+  --muted: var(--zs-color-muted);
+  --paper: var(--zs-color-background);
+  --line: var(--zs-color-border);
+  --green: var(--zs-color-primary);
+  --mint: var(--zs-color-mint);
 }
+
 * {
   box-sizing: border-box;
 }
@@ -493,11 +503,11 @@ td {
   text-align: center;
 }
 
-.task-contentv {
+.task-content {
   flex: 1;
 }
 
-.task-item.done strongv {
+.task-item.done strong {
   text-decoration: line-through;
   color: #98a4a7;
 }

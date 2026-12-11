@@ -111,7 +111,7 @@ function dashboard() {
     ["Tâches ouvertes", db.tasks.filter((t) => !t.done).length],
   ]
     .map(
-      (x) => `<div class="metric"><p>${x[0]}</p><strong>${x[1]}</strong></div>`,
+      (x) => `<div class="zs-card metric"><p>${x[0]}</p><strong>${x[1]}</strong></div>`,
     )
     .join("");
   dashboardOpportunities.innerHTML = open
