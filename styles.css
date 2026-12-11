@@ -1,9 +1,15 @@
 :root {
-  --ink: #1b2940;
-  --muted: #708096;
-  --paper: #f7f8f4;
-  --line: #e4e8e2;
-  --green: #157a67;
+  --zs-color-text: #1b2940;
+  --zs-color-muted: #708096;
+  --zs-color-backgrund: #f7f8f4;
+  --zs-color-border: #e4e8e2;
+
+  --zs-color-primary: #157a67;
+  --zs-radius-sm: 8px;
+  --zs-radius-md: 12px;
+  --zs-radius-lg: 14px;
+  --zs-radius-xl: 20px;
+ 
   --mint: #daf1e8;
 }
 * {

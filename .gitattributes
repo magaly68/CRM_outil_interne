@@ -1,0 +1,11 @@
+# Standardisation des fins de ligne
+* text=auto eol=lf
+
+# Fichiers binaires
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.pdf binary
+*.sqlite binary
+*.db binary

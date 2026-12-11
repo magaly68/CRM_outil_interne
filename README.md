@@ -46,3 +46,6 @@ node --check billing.js
 node --check enhancements.js
 git diff --check
 ```
+## Pourquoi ce projet? 
+
+je voulais démontrer qu'il est possible de construire une application métier sans framework Javascript, en utilisant uniquement mon propre framework CSS ZenStyle. Le code est volontairement simple pour servir de base à d'autres projets.  
