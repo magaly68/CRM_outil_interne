@@ -1,2 +1,35 @@
-# Local Netlify folder
-.netlify
+# Netlify
+.netlify/
+
+# Node.js
+node_modules/
+
+# Configuration et secrets
+.env
+.env.*
+!.env.example
+
+# Données commerciales privées
+data/
+backups/
+uploads/
+exports/
+
+# Bases SQLite et fichiers associés
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+# Journaux
+logs/
+*.log
+
+# Tests et couverture
+coverage/
+
+# Fichiers système
+.DS_Store
+Thumbs.db
