@@ -1,6 +1,28 @@
-const key = "claircrm-data-v2",
-  today = new Date().toISOString().slice(0, 10),
-  stages = ["Prospection", "Qualification", "Proposition", "Gagnée"];
+// ==================================================
+// CONFIGURATION
+// ==================================================
+
+function localIso(d = new Date()) {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+const key = "claircrm-data-v2";
+const today = localIso();
+
+const stages = [
+  "Prospection",
+  "Qualification",
+  "Proposition",
+  "Gagnée",
+];
+
+// ==================================================
+// DONNEES DE DEMONSTRATION
+// ==================================================
 
 const seed = {
   contacts: [
@@ -8,17 +30,18 @@ const seed = {
       id: 1,
       name: "Sophie Martin",
       company: "Studio M.",
-      email: "sophie@studiom.fr",
-      phone: "06 12 34 56 78",
+      email: "sophie@example.com",
+      phone: "0100000001",
     },
     {
       id: 2,
       name: "Thomas Bernard",
       company: "Atelier Nord",
-      email: "thomas@ateliernord.fr",
-      phone: "06 83 21 45 90",
+      email: "thomas@example.com",
+      phone: "0100000002",
     },
   ],
+
   opportunities: [
     {
       id: 1,
@@ -37,6 +60,7 @@ const seed = {
       stage: "Proposition",
     },
   ],
+
   tasks: [
     {
       id: 1,
@@ -59,10 +83,13 @@ const seed = {
       done: false,
     },
   ],
+
   projects: [
     {
       id: 1,
-      title: "Refonte de site vitrine",
+      name: "Refonte de site vitrine",
+      description: "",
+      status: "En cours",
       contact: "",
       compagny: "",
       amount: 4800,
@@ -76,13 +103,15 @@ const seed = {
 };
 
 // ==================================================
-// CHARGEMENT ET SAUVEGARDE DES DONNEES
+// CHARGEMENT DES DONNEES
 // ==================================================
 
 function loadDatabase() {
   const stored = localStorage.getItem(key);
 
-  if (stored === null) return seed;
+  if (stored === null) {
+    return structuredClone(seed);
+  }
 
   const data = JSON.parse(stored);
 
@@ -92,9 +121,18 @@ function loadDatabase() {
     "tasks",
     "projects",
   ]) {
-    if (!Array.isArray(data?.[name])) {
+    if (
+      !Array.isArray(data?.[name]) ||
+      data[name].some(
+        (item) =>
+          !item ||
+          typeof item !== "object" ||
+          Array.isArray(item)
+      )
+    ) {
       throw new Error(
-        `Stockage ClairCRM incompatible : ${name}. Aucune donnée écrasée.`
+        `Stockage ClairCRM incompatible : ${name}. ` +
+        "Aucune donnée écrasée."
       );
     }
   }
@@ -102,29 +140,213 @@ function loadDatabase() {
   return data;
 }
 
-let db = loadDatabase(),
-  selectedProject = db.projects[0]?.id,
-  taskFilter = "all",
-  formType = "",
-  editing = null;
+let db = loadDatabase();
 
-const save = () => {
-    localStorage.setItem(key, JSON.stringify(db));
-    document.dispatchEvent(
-      new CustomEvent("claircrm:updated")
+let lastSavedDatabase = structuredClone(db);
+
+let selectedProject = db.projects[0]?.id;
+let taskFilter = "all";
+let formType = "";
+let editing = null;
+
+// ==================================================
+// SAUVEGARDE
+// ==================================================
+
+function save() {
+  try {
+    localStorage.setItem(
+      key,
+      JSON.stringify(db)
     );
-  },
-  money = (n) =>
-    new Intl.NumberFormat("fr-FR", {
-      style: "currency",
-      currency: "EUR",
-      maximumFractionDigits: 0,
-    }).format(n),
-  date = (d) =>
-    new Intl.DateTimeFormat("fr-FR", {
-      day: "numeric",
-      month: "short",
-    }).format(new Date(d + "T12:00"));
+  } catch (error) {
+    console.error(
+      "ClairCRM : sauvegarde impossible.",
+      error
+    );
+
+    db = structuredClone(lastSavedDatabase);
+
+    alert(
+      "Impossible d'enregistrer les modifications. " +
+      "Les dernières données enregistrées sont conservées."
+    );
+
+    return false;
+  }
+
+  lastSavedDatabase = structuredClone(db);
+
+  document.dispatchEvent(
+    new CustomEvent("claircrm:updated")
+  );
+
+  return true;
+}
+
+// ==================================================
+// FORMATAGE
+// ==================================================
+
+const money = (n) => {
+  const amount = Number(n);
+
+  if (!Number.isFinite(amount)) {
+    return "Montant invalide";
+  }
+
+  return new Intl.NumberFormat("fr-FR", {
+    style: "currency",
+    currency: "EUR",
+    maximumFractionDigits: 2,
+  }).format(amount);
+};
+
+function date(d) {
+  if (
+    typeof d !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(d)
+  ) {
+    return "Date invalide";
+  }
+
+  const parsed = new Date(`${d}T12:00:00`);
+
+  if (
+    Number.isNaN(parsed.getTime()) ||
+    localIso(parsed) !== d
+  ) {
+    return "Date invalide";
+  }
+
+  return new Intl.DateTimeFormat("fr-FR", {
+    day: "numeric",
+    month: "short",
+  }).format(parsed);
+}
+
+// ==================================================
+// REFERENCES EXPLICITES AU DOM
+// ==================================================
+
+function getElement(id) {
+  const node = document.getElementById(id);
+
+  if (!node) {
+    throw new Error(
+      `ClairCRM : élément HTML introuvable : ${id}`
+    );
+  }
+
+  return node;
+}
+
+const currentDate = getElement("currentDate");
+const metrics = getElement("metrics");
+
+const dashboardOpportunities =
+  getElement("dashboardOpportunities");
+
+const dashboardTasks =
+  getElement("dashboardTasks");
+
+const contactSearch = getElement("contactSearch");
+const contactCount = getElement("contactCount");
+const contactsTable = getElement("contactsTable");
+const pipeline = getElement("pipeline");
+
+const taskList = getElement("taskList");
+const taskBadge = getElement("taskBadge");
+
+const projectList = getElement("projectList");
+const projectDetail = getElement("projectDetail");
+
+const formDialog = getElement("formDialog");
+const formFields = getElement("formFields");
+const dialogTitle = getElement("dialogTitle");
+const entityForm = getElement("entityForm");
+const pageTitle = getElement("pageTitle");
+
+// ==================================================
+// OUTILS DE CREATION SECURISEE DU DOM
+// ==================================================
+
+function createNode(tag, className = "", text = null) {
+  const node = document.createElement(tag);
+
+  if (className) {
+    node.className = className;
+  }
+
+  if (text !== null && text !== undefined) {
+    node.textContent = String(text);
+  }
+
+  return node;
+}
+
+function createButton(className, text) {
+  const button = createNode(
+    "button",
+    className,
+    text
+  );
+
+  button.type = "button";
+
+  return button;
+}
+
+function createIconButton(
+  text,
+  label,
+  dataset = {}
+) {
+  const button = createButton(
+    "icon-button",
+    text
+  );
+
+  button.title = label;
+
+  button.setAttribute(
+    "aria-label",
+    label
+  );
+
+  for (const [name, value] of Object.entries(dataset)) {
+    button.dataset[name] = String(value);
+  }
+
+  return button;
+}
+
+function emptyMessage(text) {
+  return createNode("div", "empty", text);
+}
+
+function nextEntityId() {
+  let id = Date.now();
+
+  const collections = [
+    db.contacts,
+    db.opportunities,
+    db.tasks,
+    db.projects,
+  ];
+
+  while (
+    collections.some((items) =>
+      items.some(
+        (item) => String(item.id) === String(id)
+      )
+    )
+  ) {
+    id++;
+  }
+
+  return id;
+}
 
 // ==================================================
 // DATE DU JOUR
@@ -142,19 +364,25 @@ currentDate.textContent = new Intl.DateTimeFormat(
   .toUpperCase();
 
 // ==================================================
-// TABLEAU DE BORD
+// TABLEAU DE BORD SECURISE
 // ==================================================
 
 function renderDashboard() {
   const open = db.opportunities.filter(
-      (o) => o.stage !== "Gagnée"
-    ),
-    total = open.reduce(
-      (a, o) => a + Number(o.amount),
-      0
-    );
+    (o) => o.stage !== "Gagnée"
+  );
 
-  metrics.innerHTML = [
+  const total = open.reduce((sum, o) => {
+    const amount = Number(o.amount);
+
+    return sum + (
+      Number.isFinite(amount)
+        ? amount
+        : 0
+    );
+  }, 0);
+
+  const indicators = [
     ["Contacts", db.contacts.length],
     ["Opportunités", open.length],
     ["Pipeline", money(total)],
@@ -162,54 +390,129 @@ function renderDashboard() {
       "Tâches ouvertes",
       db.tasks.filter((t) => !t.done).length,
     ],
-  ]
-    .map(
-      (x) =>
-        `<div class="zs-card metric">
-          <p>${x[0]}</p>
-          <strong>${x[1]}</strong>
-        </div>`
-    )
-    .join("");
+  ];
 
-  dashboardOpportunities.innerHTML = open
-    .map(
-      (o) =>
-        `<div class="opportunity-row">
-          <div>
-            <strong>${o.title}</strong>
-            <small>${o.company}</small>
-          </div>
-          <div class="amount">
-            ${money(o.amount)}
-          </div>
-        </div>`
-    )
-    .join("");
+  const metricFragment =
+    document.createDocumentFragment();
 
-  dashboardTasks.innerHTML = db.tasks
+  for (const [label, value] of indicators) {
+    const metric = createNode(
+      "div",
+      "zs-card metric"
+    );
+
+    metric.append(
+      createNode("p", "", label),
+      createNode("strong", "", value)
+    );
+
+    metricFragment.append(metric);
+  }
+
+  metrics.replaceChildren(metricFragment);
+
+  // Opportunités ouvertes
+
+  const opportunityFragment =
+    document.createDocumentFragment();
+
+  for (const o of open) {
+    const row = createNode(
+      "div",
+      "opportunity-row"
+    );
+
+    const identity = createNode("div");
+
+    identity.append(
+      createNode(
+        "strong",
+        "",
+        o.title ?? ""
+      ),
+      createNode(
+        "small",
+        "",
+        o.company ?? ""
+      )
+    );
+
+    row.append(
+      identity,
+      createNode(
+        "div",
+        "amount",
+        money(o.amount)
+      )
+    );
+
+    opportunityFragment.append(row);
+  }
+
+  dashboardOpportunities.replaceChildren(
+    opportunityFragment
+  );
+
+  // Tâches ouvertes
+
+  const taskFragment =
+    document.createDocumentFragment();
+
+  const upcoming = db.tasks
     .filter((t) => !t.done)
-    .slice(0, 5)
-    .map(
-      (t) =>
-        `<div class="task-mini">
-          <div class="due">
-            <span>${date(t.date).split(" ")[0]}</span>
-            ${date(t.date).split(" ")[1]}
-          </div>
-          <div class="task-content">
-            <strong>${t.title}</strong>
-            <small>
-              ${t.type}${t.time ? ` · ${t.time}` : ""}
-            </small>
-          </div>
-        </div>`
-    )
-    .join("");
+    .slice(0, 5);
+
+  for (const t of upcoming) {
+    const row = createNode(
+      "div",
+      "task-mini"
+    );
+
+    const due = createNode("div", "due");
+    const formattedDate = date(t.date);
+
+    if (formattedDate === "Date invalide") {
+      due.textContent = formattedDate;
+    } else {
+      const [day, ...rest] =
+        formattedDate.split(" ");
+
+      due.append(
+        createNode("span", "", day),
+        document.createTextNode(
+          rest.join(" ")
+        )
+      );
+    }
+
+    const content = createNode(
+      "div",
+      "task-content"
+    );
+
+    content.append(
+      createNode(
+        "strong",
+        "",
+        t.title ?? ""
+      ),
+      createNode(
+        "small",
+        "",
+        `${t.type ?? ""}${t.time ? ` · ${t.time}` : ""}`
+      )
+    );
+
+    row.append(due, content);
+
+    taskFragment.append(row);
+  }
+
+  dashboardTasks.replaceChildren(taskFragment);
 }
 
 // ==================================================
-// CONTACTS - AFFICHAGE SECURISE CONTRE LES XSS
+// CONTACTS SECURISES
 // ==================================================
 
 function renderContacts() {
@@ -222,140 +525,176 @@ function renderContacts() {
       .includes(q)
   );
 
-  contactCount.textContent = `${rows.length} contact(s)`;
+  contactCount.textContent =
+    `${rows.length} contact(s)`;
 
-  const fragment = document.createDocumentFragment();
+  const fragment =
+    document.createDocumentFragment();
 
-  rows.forEach((c) => {
-    const tr = document.createElement("tr");
+  for (const c of rows) {
+    const tr = createNode("tr");
 
-    // Identité du contact
+    const nameCell = createNode("td");
 
-    const nameCell = document.createElement("td");
+    const contactCell = createNode(
+      "div",
+      "contact-cell"
+    );
 
-    const contactCell = document.createElement("div");
-    contactCell.className = "contact-cell";
-
-    const avatar = document.createElement("div");
-    avatar.className = "avatar";
-
-    avatar.textContent = String(c.name ?? "")
+    const initials = String(c.name ?? "")
       .trim()
       .split(/\s+/)
       .map((word) => word.charAt(0))
       .join("");
 
-    const name = document.createElement("strong");
-    name.textContent = c.name ?? "";
+    const avatar = createNode(
+      "div",
+      "avatar",
+      initials
+    );
+
+    const name = createNode(
+      "strong",
+      "",
+      c.name ?? ""
+    );
 
     contactCell.append(avatar, name);
     nameCell.append(contactCell);
     tr.append(nameCell);
 
-    // Entreprise, email et téléphone
+    for (const value of [
+      c.company,
+      c.email,
+      c.phone,
+    ]) {
+      tr.append(
+        createNode("td", "", value ?? "")
+      );
+    }
 
-    [c.company, c.email, c.phone].forEach((value) => {
-      const td = document.createElement("td");
+    const actions = createNode("td");
 
-      td.textContent = value ?? "";
-
-      tr.append(td);
-    });
-
-    // Boutons d'action
-
-    const actionsCell = document.createElement("td");
-
-    const editButton = document.createElement("button");
-
-    editButton.type = "button";
-    editButton.className = "icon-button";
-    editButton.title = "Modifier";
-
-    editButton.setAttribute(
-      "aria-label",
-      "Modifier le contact"
+    const edit = createIconButton(
+      "✎",
+      "Modifier le contact",
+      {
+        edit: "contact",
+        id: c.id,
+      }
     );
 
-    editButton.dataset.edit = "contact";
-    editButton.dataset.id = String(c.id);
-    editButton.textContent = "✎";
-
-    const deleteButton = document.createElement("button");
-
-    deleteButton.type = "button";
-    deleteButton.className = "icon-button";
-    deleteButton.title = "Supprimer";
-
-    deleteButton.setAttribute(
-      "aria-label",
-      "Supprimer le contact"
+    const remove = createIconButton(
+      "×",
+      "Supprimer le contact",
+      {
+        del: "contacts",
+        id: c.id,
+      }
     );
 
-    deleteButton.dataset.del = "contacts";
-    deleteButton.dataset.id = String(c.id);
-    deleteButton.textContent = "×";
-
-    actionsCell.append(editButton, deleteButton);
-
-    tr.append(actionsCell);
+    actions.append(edit, remove);
+    tr.append(actions);
     fragment.append(tr);
-  });
+  }
 
   contactsTable.replaceChildren(fragment);
 }
 
 // ==================================================
-// OPPORTUNITES
+// OPPORTUNITES SECURISEES
 // ==================================================
 
 function renderOpportunities() {
-  pipeline.innerHTML = stages
-    .map((s) => {
-      const items = db.opportunities.filter(
-        (o) => o.stage === s
+  const fragment =
+    document.createDocumentFragment();
+
+  for (const stage of stages) {
+    const items = db.opportunities.filter(
+      (o) => o.stage === stage
+    );
+
+    const column = createNode(
+      "div",
+      "stage-column"
+    );
+
+    const heading = createNode(
+      "div",
+      "stage-title",
+      stage
+    );
+
+    heading.append(
+      createNode(
+        "span",
+        "",
+        items.length
+      )
+    );
+
+    column.append(heading);
+
+    for (const o of items) {
+      const card = createNode(
+        "article",
+        "deal-card"
       );
 
-      return `
-        <div class="stage-column">
-          <div class="stage-title">
-            ${s}
-            <span>${items.length}</span>
-          </div>
+      const footer = createNode(
+        "div",
+        "deal-footer"
+      );
 
-          ${
-            items
-              .map(
-                (o) => `
-                  <article class="deal-card">
-                    <strong>${o.title}</strong>
-                    <p>${o.company}</p>
+      const remove = createIconButton(
+        "×",
+        "Supprimer l'opportunité",
+        {
+          del: "opportunities",
+          id: o.id,
+        }
+      );
 
-                    <div class="deal-footer">
-                      <span>${money(o.amount)}</span>
+      footer.append(
+        createNode(
+          "span",
+          "",
+          money(o.amount)
+        ),
+        remove
+      );
 
-                      <button
-                        class="icon-button"
-                        data-del="opportunities"
-                        data-id="${o.id}"
-                      >
-                        ×
-                      </button>
-                    </div>
-                  </article>
-                `
-              )
-              .join("") ||
-            '<div class="empty">Aucune opportunité</div>'
-          }
-        </div>
-      `;
-    })
-    .join("");
+      card.append(
+        createNode(
+          "strong",
+          "",
+          o.title ?? ""
+        ),
+        createNode(
+          "p",
+          "",
+          o.company ?? ""
+        ),
+        footer
+      );
+
+      column.append(card);
+    }
+
+    if (!items.length) {
+      column.append(
+        emptyMessage("Aucune opportunité")
+      );
+    }
+
+    fragment.append(column);
+  }
+
+  pipeline.replaceChildren(fragment);
 }
 
 // ==================================================
-// TACHES
+// TACHES SECURISEES
 // ==================================================
 
 function renderTasks() {
@@ -373,44 +712,81 @@ function renderTasks() {
       )
   );
 
-  taskList.innerHTML =
-    list
-      .map(
-        (t) => `
-          <div class="task-item ${t.done ? "done" : ""}">
+  const fragment =
+    document.createDocumentFragment();
 
-            <input
-              class="check"
-              type="checkbox"
-              data-task="${t.id}"
-              ${t.done ? "checked" : ""}
-            >
+  for (const t of list) {
+    const row = createNode(
+      "div",
+      t.done
+        ? "task-item done"
+        : "task-item"
+    );
 
-            <div class="task-content">
-              <strong>${t.title}</strong>
+    const check = createNode(
+      "input",
+      "check"
+    );
 
-              <small>
-                ${t.type}${t.time ? ` · ${t.time}` : ""}
-              </small>
-            </div>
+    check.type = "checkbox";
+    check.checked = Boolean(t.done);
+    check.dataset.task = String(t.id);
 
-            <span class="task-date">
-              ${date(t.date)}
-            </span>
+    check.setAttribute(
+      "aria-label",
+      `Marquer la tâche ${t.title ?? ""} comme terminée`
+    );
 
-            <button
-              class="icon-button"
-              title="Modifier"
-              data-edit="task"
-              data-id="${t.id}"
-            >
-              ✎
-            </button>
-          </div>
-        `
+    const content = createNode(
+      "div",
+      "task-content"
+    );
+
+    content.append(
+      createNode(
+        "strong",
+        "",
+        t.title ?? ""
+      ),
+      createNode(
+        "small",
+        "",
+        `${t.type ?? ""}${t.time ? ` · ${t.time}` : ""}`
       )
-      .join("") ||
-    '<div class="empty">Aucune tâche.</div>';
+    );
+
+    const taskDate = createNode(
+      "span",
+      "task-date",
+      date(t.date)
+    );
+
+    const edit = createIconButton(
+      "✎",
+      "Modifier la tâche",
+      {
+        edit: "task",
+        id: t.id,
+      }
+    );
+
+    row.append(
+      check,
+      content,
+      taskDate,
+      edit
+    );
+
+    fragment.append(row);
+  }
+
+  if (!list.length) {
+    fragment.append(
+      emptyMessage("Aucune tâche.")
+    );
+  }
+
+  taskList.replaceChildren(fragment);
 
   taskBadge.textContent = db.tasks.filter(
     (t) => !t.done
@@ -418,37 +794,88 @@ function renderTasks() {
 }
 
 // ==================================================
-// PROJETS
+// PROJETS SECURISES
 // ==================================================
 
 function renderProjects() {
-  const p = db.projects.find(
-    (x) => x.id === selectedProject
+  if (
+    !db.projects.some(
+      (p) => String(p.id) === String(selectedProject)
+    )
+  ) {
+    selectedProject = db.projects[0]?.id;
+  }
+
+  const selected = db.projects.find(
+    (p) => String(p.id) === String(selectedProject)
   );
 
-  projectList.innerHTML = db.projects
-    .map(
-      (x) => `
-        <button
-          class="project-card ${
-            x.id === selectedProject ? "selected" : ""
-          }"
-          data-project="${x.id}"
-        >
-          <strong>${x.name}</strong>
-          <small>${x.status}</small>
-        </button>
-      `
-    )
-    .join("");
+  const fragment =
+    document.createDocumentFragment();
 
-  projectDetail.innerHTML = p
-    ? `
-      <p class="label">${p.status}</p>
-      <h3>${p.name}</h3>
-      <p>${p.description || ""}</p>
-    `
-    : '<div class="empty">Créez un projet pour commencer.</div>';
+  for (const p of db.projects) {
+    const active =
+      String(p.id) === String(selectedProject);
+
+    const card = createButton(
+      active
+        ? "project-card selected"
+        : "project-card",
+      ""
+    );
+
+    card.dataset.project = String(p.id);
+
+    card.setAttribute(
+      "aria-pressed",
+      String(active)
+    );
+
+    card.append(
+      createNode(
+        "strong",
+        "",
+        p.name ?? p.title ?? ""
+      ),
+      createNode(
+        "small",
+        "",
+        p.status ?? ""
+      )
+    );
+
+    fragment.append(card);
+  }
+
+  projectList.replaceChildren(fragment);
+
+  if (!selected) {
+    projectDetail.replaceChildren(
+      emptyMessage(
+        "Créez un projet pour commencer."
+      )
+    );
+
+    return;
+  }
+
+  projectDetail.replaceChildren(
+    createNode(
+      "p",
+      "label",
+      selected.status ?? ""
+    ),
+    createNode(
+      "h3",
+      "",
+      selected.name ?? selected.title ?? ""
+    ),
+    createNode(
+      "p",
+      "",
+      selected.description ?? ""
+    )
+  );
 }
 
 // ==================================================
@@ -464,54 +891,89 @@ function render() {
 }
 
 // ==================================================
-// DEFINITION DES CHAMPS DES FORMULAIRES
+// DEFINITION DES FORMULAIRES
 // ==================================================
 
 function fields(type) {
-  return (
-    {
-      contact: [
-        ["name", "Nom complet", "text", 1],
-        ["company", "Entreprise", "text"],
-        ["email", "E-mail", "email"],
-        ["phone", "Téléphone", "tel"],
-      ],
+  const definitions = {
+    contact: [
+      ["name", "Nom complet", "text", 1],
+      ["company", "Entreprise", "text"],
+      ["email", "E-mail", "email"],
+      ["phone", "Téléphone", "tel"],
+    ],
 
-      opportunity: [
-        ["title", "Intitulé", "text", 1],
-        ["company", "Entreprise", "text"],
-        ["amount", "Montant (€)", "number", 1],
-        ["stage", "Étape", "select"],
-      ],
+    opportunity: [
+      ["title", "Intitulé", "text", 1],
+      ["company", "Entreprise", "text"],
+      ["amount", "Montant (€)", "number", 1],
+      ["stage", "Étape", "select"],
+    ],
 
-      task: [
-        ["title", "Tâche", "text", 1],
-        ["type", "Type", "text"],
-        ["date", "Échéance", "date", 1],
-        ["time", "Heure", "time"],
-        ["opportunityId", "opportunité associée", "select"],
+    task: [
+      ["title", "Tâche", "text", 1],
+      ["type", "Type", "text"],
+      ["date", "Échéance", "date", 1],
+      ["time", "Heure", "time"],
+      [
+        "opportunityId",
+        "Opportunité associée",
+        "select",
       ],
+    ],
 
-      appointment: [
-        ["title", "Rendez-vous", "text", 1],
-        ["type", "Type", "text"],
-        ["date", "Date", "date", 1],
-        ["time", "Heure", "time", 1],
-      ],
+    appointment: [
+      ["title", "Rendez-vous", "text", 1],
+      ["type", "Type", "text"],
+      ["date", "Date", "date", 1],
+      ["time", "Heure", "time", 1],
+    ],
 
-      project: [
-        ["name", "Nom du projet", "text", 1],
-        ["description", "Description", "text"],
-      ],
-    }[type] || []
-  );
+    project: [
+      ["name", "Nom du projet", "text", 1],
+      ["description", "Description", "text"],
+    ],
+  };
+
+  return Object.hasOwn(definitions, type)
+    ? definitions[type]
+    : [];
 }
 
 // ==================================================
-// FORMULAIRES - PROTECTION CONTRE LES XSS
+// TYPES ET COLLECTIONS
 // ==================================================
 
-function dialog(type, record = null, presetDate = "") {
+function collectionForType(type) {
+  const collections = {
+    contact: "contacts",
+    opportunity: "opportunities",
+    task: "tasks",
+    appointment: "tasks",
+    project: "projects",
+  };
+
+  return Object.hasOwn(collections, type)
+    ? collections[type]
+    : null;
+}
+
+// ==================================================
+// FORMULAIRES SECURISES
+// ==================================================
+
+function dialog(
+  type,
+  record = null,
+  presetDate = ""
+) {
+  if (!collectionForType(type)) {
+    console.warn("Type de formulaire invalide.");
+    return;
+  }
+
+  if (formDialog.open) return;
+
   formType = type;
   editing = record;
 
@@ -526,65 +988,103 @@ function dialog(type, record = null, presetDate = "") {
   dialogTitle.textContent =
     `${record ? "Modifier" : "Nouveau"} ${names[type]}`;
 
-  const fragment = document.createDocumentFragment();
+  const fragment =
+    document.createDocumentFragment();
 
-  fields(type).forEach(
-    ([name, label, input, required]) => {
-      const value =
-        record?.[name] ??
-        (
-          name === "date"
-            ? presetDate || today
+  for (const [name, label, input, required] of fields(type)) {
+    const value =
+      record?.[name] ??
+      (
+        name === "opportunityId" &&
+        record?.linkedTo?.type === "opportunity"
+          ? record.linkedTo.id
+          : name === "date"
+            ? presetDate || localIso()
             : name === "time"
               ? "09:00"
               : type === "appointment" && name === "type"
                 ? "Rendez-vous"
                 : ""
-        );
+      );
 
-      // Création du label
+    const labelElement = createNode(
+      "label",
+      "",
+      label
+    );
 
-      const labelElement =
-        document.createElement("label");
+    let field;
 
-      labelElement.textContent = label;
+    if (input === "select") {
+      field = createNode("select");
 
-      let field;
+      let options = [];
 
-      // Création des listes déroulantes
-
-      if (input === "select") {
-        field = document.createElement("select");
-
-        const options =
-          name === "stage" ? stages : [];
-
-        options.forEach((v) => {
-          const option =
-            document.createElement("option");
-
-          option.value = v;
-          option.textContent = v;
-          option.selected = v === value;
-
-          field.append(option);
-        });
-      } else {
-        // Création des champs de saisie
-
-        field = document.createElement("input");
-
-        field.type = input;
-        field.value = String(value ?? "");
+      if (name === "stage") {
+        options = stages.map((stage) => ({
+          value: stage,
+          label: stage,
+        }));
       }
 
-      field.name = name;
-      field.required = Boolean(required);
+      if (name === "opportunityId") {
+        options = [
+          {
+            value: "",
+            label: "Aucune opportunité",
+          },
+          ...db.opportunities.map((o) => ({
+            value: String(o.id),
+            label: `${o.title ?? ""} — ${o.company ?? ""}`,
+          })),
+        ];
 
-      labelElement.append(field);
-      fragment.append(labelElement);
+        if (
+          value !== "" &&
+          !options.some(
+            (option) =>
+              String(option.value) === String(value)
+          )
+        ) {
+          options.push({
+            value: String(value),
+            label: "Opportunité liée introuvable",
+          });
+        }
+      }
+
+      for (const item of options) {
+        const option = createNode(
+          "option",
+          "",
+          item.label
+        );
+
+        option.value = String(item.value);
+
+        option.selected =
+          String(item.value) === String(value);
+
+        field.append(option);
+      }
+    } else {
+      field = createNode("input");
+
+      field.type = input;
+      field.value = String(value ?? "");
+
+      if (input === "number") {
+        field.min = "0";
+        field.step = "0.01";
+      }
     }
-  );
+
+    field.name = name;
+    field.required = Boolean(required);
+
+    labelElement.append(field);
+    fragment.append(labelElement);
+  }
 
   formFields.replaceChildren(fragment);
 
@@ -592,70 +1092,167 @@ function dialog(type, record = null, presetDate = "") {
 }
 
 // ==================================================
-// GESTION DES EVENEMENTS DE CLIC
+// SUPPRESSION CONTROLEE
+// ==================================================
+
+function deleteEntity(collection, id) {
+  const allowed = [
+    "contacts",
+    "opportunities",
+    "tasks",
+    "projects",
+  ];
+
+  if (!allowed.includes(collection)) {
+    return;
+  }
+
+  const item = db[collection].find(
+    (entry) => String(entry.id) === String(id)
+  );
+
+  if (!item) return;
+
+  const label = item.name ?? item.title ?? "";
+
+  if (
+    !confirm(
+      `Supprimer définitivement « ${label} » ?`
+    )
+  ) {
+    return;
+  }
+
+  // Empêcher la suppression d'une opportunité liée
+
+  if (
+    collection === "opportunities" &&
+    db.tasks.some(
+      (task) =>
+        String(task.opportunityId ?? "") === String(id) ||
+        (
+          task.linkedTo?.type === "opportunity" &&
+          String(task.linkedTo.id) === String(id)
+        )
+    )
+  ) {
+    alert(
+      "Cette opportunité est associée à une tâche. " +
+      "Retire d'abord cette association."
+    );
+
+    return;
+  }
+
+  db[collection] = db[collection].filter(
+    (entry) => String(entry.id) !== String(id)
+  );
+
+  save();
+  render();
+}
+
+// ==================================================
+// GESTION DES EVENEMENTS
 // ==================================================
 
 document.addEventListener("click", (e) => {
+  if (!(e.target instanceof Element)) {
+    return;
+  }
+
   // Navigation
 
   const nav = e.target.closest("[data-view]");
 
   if (nav) {
-    document
-      .querySelectorAll(".view,.nav-link")
-      .forEach((x) =>
-        x.classList.remove("active")
-      );
+    const target = document.getElementById(
+      nav.dataset.view
+    );
 
-    nav.classList.add("active");
+    if (
+      target &&
+      target.classList.contains("view")
+    ) {
+      document
+        .querySelectorAll(".view,.nav-link")
+        .forEach((node) =>
+          node.classList.remove("active")
+        );
 
-    document
-      .getElementById(nav.dataset.view)
-      ?.classList.add("active");
+      target.classList.add("active");
 
-    pageTitle.textContent =
-      {
+      document
+        .querySelectorAll(".nav-link")
+        .forEach((link) => {
+          link.classList.toggle(
+            "active",
+            link.dataset.view === nav.dataset.view
+          );
+        });
+
+      const titles = {
         dashboard: "Bonjour, Magaly",
         contacts: "Contacts",
         opportunities: "Opportunités",
         projects: "Projets",
         tasks: "Tâches",
         calendar: "Calendrier",
-      }[nav.dataset.view] || "ClairCRM";
+        billing: "Facturation",
+        clients: "Clients",
+        kanban: "Kanban",
+        insights: "Indicateurs",
+      };
+
+      pageTitle.textContent =
+        Object.hasOwn(titles, nav.dataset.view)
+          ? titles[nav.dataset.view]
+          : "ClairCRM";
+    }
   }
 
   // Création
 
   const add = e.target.closest("[data-add]");
 
-  if (add) dialog(add.dataset.add);
+  if (
+    add &&
+    collectionForType(add.dataset.add)
+  ) {
+    dialog(add.dataset.add);
+  }
 
-  if (e.target.id === "quickAdd") {
+  if (e.target.closest("#quickAdd")) {
     dialog("contact");
   }
 
   // Sélection d'un projet
 
-  const p = e.target.closest("[data-project]");
+  const project = e.target.closest("[data-project]");
 
-  if (p) {
-    selectedProject = Number(p.dataset.project);
+  if (project) {
+    const item = db.projects.find(
+      (p) =>
+        String(p.id) === project.dataset.project
+    );
 
-    renderProjects();
+    if (item) {
+      selectedProject = item.id;
+      renderProjects();
+    }
   }
 
   // Suppression
 
-  const del = e.target.closest("[data-del]");
+  const remove = e.target.closest("[data-del]");
 
-  if (del) {
-    db[del.dataset.del] =
-      db[del.dataset.del].filter(
-        (x) => x.id != del.dataset.id
-      );
+  if (remove) {
+    deleteEntity(
+      remove.dataset.del,
+      remove.dataset.id
+    );
 
-    save();
-    render();
+    return;
   }
 
   // Modification
@@ -663,17 +1260,35 @@ document.addEventListener("click", (e) => {
   const edit = e.target.closest("[data-edit]");
 
   if (edit) {
-    const items =
-      edit.dataset.edit === "contact"
-        ? db.contacts
-        : db.tasks;
+    let type = edit.dataset.edit;
 
-    dialog(
-      edit.dataset.edit,
-      items.find(
-        (x) => x.id == edit.dataset.id
-      )
+    const collection = collectionForType(type);
+
+    if (!collection) return;
+
+    const item = db[collection].find(
+      (entry) =>
+        String(entry.id) === edit.dataset.id
     );
+
+    if (!item) {
+      console.warn("Élément introuvable.");
+      return;
+    }
+
+    if (
+      type === "task" &&
+      (
+        item.kind === "appointment" ||
+        item.type === "Rendez-vous"
+      )
+    ) {
+      type = "appointment";
+    }
+
+    dialog(type, item);
+
+    return;
   }
 
   // Filtres des tâches
@@ -681,14 +1296,22 @@ document.addEventListener("click", (e) => {
   const filter = e.target.closest("[data-filter]");
 
   if (filter) {
-    taskFilter = filter.dataset.filter;
+    const value = filter.dataset.filter;
+
+    if (
+      !["all", "today", "late"].includes(value)
+    ) {
+      return;
+    }
+
+    taskFilter = value;
 
     document
       .querySelectorAll(".filter")
-      .forEach((x) =>
-        x.classList.toggle(
+      .forEach((node) =>
+        node.classList.toggle(
           "active",
-          x === filter
+          node === filter
         )
       );
 
@@ -697,18 +1320,26 @@ document.addEventListener("click", (e) => {
 });
 
 // ==================================================
-// MODIFICATION DE L'ETAT DES TACHES
+// ETAT DES TACHES
 // ==================================================
 
 document.addEventListener("change", (e) => {
-  if (e.target.dataset.task) {
-    db.tasks.find(
-      (t) => t.id == e.target.dataset.task
-    ).done = e.target.checked;
-
-    save();
-    render();
+  if (!(e.target instanceof HTMLInputElement)) {
+    return;
   }
+
+  if (!e.target.dataset.task) return;
+
+  const task = db.tasks.find(
+    (t) => String(t.id) === e.target.dataset.task
+  );
+
+  if (!task) return;
+
+  task.done = e.target.checked;
+
+  save();
+  render();
 });
 
 // ==================================================
@@ -721,60 +1352,219 @@ contactSearch.addEventListener(
 );
 
 // ==================================================
+// VALIDATION DES FORMULAIRES
+// ==================================================
+
+function validateValues(type, values) {
+  const definitions = fields(type);
+
+  for (const [name, label, input, required] of definitions) {
+    const value = values[name];
+
+    if (
+      required &&
+      String(value ?? "").trim() === ""
+    ) {
+      throw new Error(
+        `Le champ « ${label} » est obligatoire.`
+      );
+    }
+
+    if (input === "date" && value) {
+      if (date(value) === "Date invalide") {
+        throw new Error("Date invalide.");
+      }
+    }
+  }
+
+  if (type === "opportunity") {
+    const amount = Number(values.amount);
+
+    if (
+      !/^\d+(?:\.\d{1,2})?$/.test(
+        String(values.amount)
+      ) ||
+      !Number.isFinite(amount) ||
+      amount < 0 ||
+      !Number.isSafeInteger(
+        Math.round(amount * 100)
+      )
+    ) {
+      throw new Error("Montant invalide.");
+    }
+
+    if (!stages.includes(values.stage)) {
+      throw new Error("Étape commerciale invalide.");
+    }
+
+    values.amount = amount;
+  }
+
+  if (type === "task" && values.opportunityId) {
+    const exists = db.opportunities.some(
+      (o) =>
+        String(o.id) === String(values.opportunityId)
+    );
+
+    const originalId =
+      editing?.opportunityId ??
+      (
+        editing?.linkedTo?.type === "opportunity"
+          ? editing.linkedTo.id
+          : ""
+      );
+
+    if (
+      !exists &&
+      String(originalId) !== String(values.opportunityId)
+    ) {
+      throw new Error(
+        "Opportunité associée introuvable."
+      );
+    }
+  }
+
+  return values;
+}
+
+// ==================================================
 // ENREGISTREMENT DES FORMULAIRES
 // ==================================================
 
 entityForm.addEventListener("submit", (e) => {
   e.preventDefault();
 
-  const values = Object.fromEntries(
-    new FormData(entityForm)
-  );
+  const submitter = e.submitter;
 
-  if (editing) {
-    Object.assign(editing, values);
-  } else if (formType === "contact") {
-    db.contacts.push({
-      ...values,
-      id: Date.now(),
-    });
-  } else if (formType === "opportunity") {
-    db.opportunities.push({
-      ...values,
-      id: Date.now(),
-      amount: Number(values.amount),
-      contact: "",
-    });
-  } else if (
-    formType === "task" ||
-    formType === "appointment"
+  if (
+    submitter?.value === "cancel" ||
+    submitter?.value === "close" ||
+    submitter?.classList.contains("close")
   ) {
-    db.tasks.push({
-      ...values,
-      id: Date.now(),
-      done: false,
-      kind: formType,
-    });
-  } else if (formType === "project") {
-    db.projects.push({
-      ...values,
-      id: Date.now(),
-      status: "En cours",
-    });
-
-    selectedProject =
-      db.projects.at(-1).id;
+    formDialog.close();
+    return;
   }
 
-  editing = null;
+  const collection = collectionForType(formType);
 
-  save();
-  formDialog.close();
-  render();
+  if (!collection) return;
+
+  if (!entityForm.reportValidity()) return;
+
+  try {
+    const submitted = new FormData(entityForm);
+
+    const values = {};
+
+    // Seuls les champs attendus sont acceptés
+
+    for (const [name] of fields(formType)) {
+      if (submitted.has(name)) {
+        values[name] = String(
+          submitted.get(name) ?? ""
+        ).trim();
+      }
+    }
+
+    validateValues(formType, values);
+
+    // Association avec une opportunité
+
+    if (formType === "task") {
+      if (values.opportunityId) {
+        const opportunity = db.opportunities.find(
+          (o) =>
+            String(o.id) === String(values.opportunityId)
+        );
+
+        values.linkedTo = {
+          type: "opportunity",
+          id: opportunity?.id ??
+            editing?.linkedTo?.id ??
+            values.opportunityId,
+        };
+      } else if (
+        editing?.linkedTo?.type === "opportunity"
+      ) {
+        values.linkedTo = null;
+      }
+    }
+
+    if (editing) {
+      const current = db[collection].find(
+        (entry) =>
+          String(entry.id) === String(editing.id)
+      );
+
+      if (!current) {
+        throw new Error(
+          "Le document à modifier n'existe plus."
+        );
+      }
+
+      Object.assign(current, values);
+
+      if (formType === "appointment") {
+        current.kind = "appointment";
+      }
+    } else {
+      const item = {
+        ...values,
+        id: nextEntityId(),
+      };
+
+      if (formType === "opportunity") {
+        item.contact = "";
+      }
+
+      if (
+        formType === "task" ||
+        formType === "appointment"
+      ) {
+        item.done = false;
+        item.kind = formType;
+      }
+
+      if (formType === "project") {
+        item.status = "En cours";
+        selectedProject = item.id;
+      }
+
+      db[collection].push(item);
+    }
+
+    if (!save()) {
+      if (editing) {
+        editing = db[collection].find(
+          (item) =>
+            String(item.id) === String(editing.id)
+        ) ?? null;
+      }
+
+      render();
+      return;
+    }
+
+    formDialog.close();
+
+    render();
+  } catch (error) {
+    console.error(error);
+    alert(error.message);
+  }
 });
 
 // ==================================================
-// INITIALISATION DE CLAIRCRM
+// FERMETURE DU FORMULAIRE
+// ==================================================
+
+formDialog.addEventListener("close", () => {
+  editing = null;
+  formType = "";
+});
+
+// ==================================================
+// INITIALISATION
 // ==================================================
 
 render();
