@@ -1,6 +1,7 @@
 (() => {
   let month = new Date();
   month.setDate(1);
+
   const section = document.createElement("section"),
     nav = document.createElement("a"),
     fmt = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric" }),
@@ -15,6 +16,7 @@
   nav.dataset.view = "calendar";
   nav.innerHTML = "▣ <span>Calendrier</span>";
   document.querySelector(".sidebar nav").append(nav);
+
   function draw() {
     const start = new Date(month);
     start.setDate(1 - ((start.getDay() + 6) % 7));
@@ -23,6 +25,7 @@
       (_, i) => {
         const d = new Date(start);
         d.setDate(start.getDate() + i);
+        
         const value = iso(d),
           events = db.tasks
             .filter((t) => t.date === value)
@@ -31,16 +34,20 @@
       },
     ).join("")}</div>`;
   }
+
   document.addEventListener("click", (e) => {
     const move = e.target.closest("[data-cal-nav]");
     if (move) {
       month.setMonth(month.getMonth() + Number(move.dataset.calNav));
       draw();
     }
+
     const add = e.target.closest("[data-cal-add]");
     if (add) dialog(add.dataset.calAdd);
+
     const d = e.target.closest("[data-cal-date]");
     if (d) dialog("task", null, d.dataset.calDate);
+   
     const edit = e.target.closest("[data-cal-edit]");
     if (edit)
       dialog(
@@ -48,6 +55,7 @@
         db.tasks.find((t) => t.id == edit.dataset.calEdit),
       );
   });
+
   document.addEventListener("claircrm:updated", draw);
   draw();
 })();
