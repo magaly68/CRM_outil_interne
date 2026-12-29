@@ -2,6 +2,10 @@ const http = require("node:http");
 const path = require("node:path");
 const { readFile } = require("node:fs/promises");
 
+const {
+  createContactsApi
+} = require("./contacts-api.cjs");
+
 // Configuration
 
 const HOST = "127.0.0.1";
@@ -122,8 +126,12 @@ async function serveAsset(req, res, asset) {
 
 // Création du serveur HTTP
 
-function createServer() {
+function createServer(options = {}) {
+  const handleContacts =
+    createContactsApi(options);
+
   return http.createServer(async (req, res) => {
+    if (handleContacts(req, res)) return;
 
     // Route de vérification du serveur
 
@@ -163,7 +171,31 @@ function createServer() {
 if (require.main === module) {
   try {
     const port = readPort(process.env.PORT);
-    const server = createServer();
+    const token =
+  process.env.CLAIRCRM_API_TOKEN || null;
+
+let contacts = null;
+
+if (token) {
+  const {
+    openDatabase
+  } = require("./database.cjs");
+
+  const {
+    createContactRepository
+  } = require("./contacts.cjs");
+
+  const db = openDatabase(":memory:");
+
+  contacts = createContactRepository(db);
+
+  // Base temporaire réservée au développement.
+}
+
+const server = createServer({
+  contacts,
+  token
+});
 
     server.on("error", (error) => {
       console.error(
