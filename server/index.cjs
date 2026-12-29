@@ -1,9 +1,38 @@
 const http = require("node:http");
+const path = require("node:path");
+const { readFile } = require("node:fs/promises");
+
+// Configuration
 
 const HOST = "127.0.0.1";
 const DEFAULT_PORT = 3000;
+const ROOT = path.resolve(__dirname, "..");
 
-// Configuration du port
+// Types de contenu
+
+const HTML = "text/html; charset=utf-8";
+const CSS = "text/css; charset=utf-8";
+const JS = "text/javascript; charset=utf-8";
+
+// Liste des fichiers autorisés
+
+const assets = new Map([
+  ["/", ["index.html", HTML]],
+  ["/index.html", ["index.html", HTML]],
+  ["/app.js", ["app.js", JS]],
+  ["/calendar.js", ["calendar.js", JS]],
+  ["/billing.js", ["billing.js", JS]],
+  ["/enhancements.js", ["enhancements.js", JS]],
+  ["/zenstyle.css", ["zenstyle.css", CSS]],
+  ["/styles.css", ["styles.css", CSS]],
+  ["/css/app.css", ["css/app.css", CSS]],
+  ["/css/calendar.css", ["css/calendar.css", CSS]],
+  ["/css/billing.css", ["css/billing.css", CSS]],
+  ["/css/enhancements.css", ["css/enhancements.css", CSS]],
+  ["/css/navigation.css", ["css/navigation.css", CSS]],
+]);
+
+// Validation du port
 
 function readPort(value = String(DEFAULT_PORT)) {
   if (!/^\d+$/.test(value)) {
@@ -39,27 +68,92 @@ function sendJson(res, status, payload) {
   res.end(JSON.stringify(payload));
 }
 
+// Service des ressources statiques
+
+async function serveAsset(req, res, asset) {
+  if (
+    req.method !== "GET" &&
+    req.method !== "HEAD"
+  ) {
+    res.setHeader("Allow", "GET, HEAD");
+
+    return sendJson(res, 405, {
+      error: "Méthode non autorisée"
+    });
+  }
+
+  const [filename, mime] = asset;
+
+  try {
+    const content = await readFile(
+      path.join(ROOT, filename)
+    );
+
+    res.writeHead(200, {
+      "Content-Type": mime,
+      "Content-Length": content.length,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+
+    res.end(
+      req.method === "HEAD"
+        ? undefined
+        : content
+    );
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      return sendJson(res, 404, {
+        error: "Fichier introuvable"
+      });
+    }
+
+    console.error(
+      "Erreur de lecture d'une ressource :",
+      filename,
+      error.code
+    );
+
+    return sendJson(res, 500, {
+      error: "Erreur interne du serveur"
+    });
+  }
+}
+
 // Création du serveur HTTP
 
 function createServer() {
-  return http.createServer((req, res) => {
-    if (req.url !== "/api/health") {
-      return sendJson(res, 404, {
-        error: "Route introuvable",
+  return http.createServer(async (req, res) => {
+
+    // Route de vérification du serveur
+
+    if (req.url === "/api/health") {
+      if (req.method !== "GET") {
+        res.setHeader("Allow", "GET");
+
+        return sendJson(res, 405, {
+          error: "Méthode non autorisée"
+        });
+      }
+
+      return sendJson(res, 200, {
+        status: "ok",
+        service: "ClairCRM",
       });
     }
 
-    if (req.method !== "GET") {
-      res.setHeader("Allow", "GET");
+    // Ressources autorisées
 
-      return sendJson(res, 405, {
-        error: "Méthode non autorisée",
-      });
+    const asset = assets.get(req.url);
+
+    if (asset) {
+      return serveAsset(req, res, asset);
     }
 
-    return sendJson(res, 200, {
-      status: "ok",
-      service: "ClairCRM",
+    // Toutes les autres routes sont refusées
+
+    return sendJson(res, 404, {
+      error: "Route introuvable"
     });
   });
 }
@@ -82,7 +176,7 @@ if (require.main === module) {
 
     server.listen(port, HOST, () => {
       console.log(
-        `Serveur ClairCRM : http://${HOST}:${port}/api/health`
+        `Serveur ClairCRM : http://${HOST}:${port}/`
       );
     });
   } catch (error) {
@@ -91,7 +185,7 @@ if (require.main === module) {
   }
 }
 
-// Export pour les tests automatisés
+// Export pour les tests
 
 module.exports = {
   createServer,

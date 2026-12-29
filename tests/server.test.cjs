@@ -160,3 +160,138 @@ test("Le port est configurable et les valeurs invalides sont refusées", () => {
     );
   }
 });
+
+// Test 8 : affichage de la page d'accueil
+
+test("La page d'accueil est accessible depuis le serveur", async () => {
+  for (const route of ["/", "/index.html"]) {
+    const response = await fetch(baseUrl + route);
+
+    assert.equal(response.status, 200);
+
+    assert.match(
+      response.headers.get("content-type"),
+      /^text\/html/
+    );
+
+    const html = await response.text();
+
+    assert.ok(
+      html.includes('id="formDialog"')
+    );
+  }
+});
+
+// Test 9 : chargement des ressources
+
+test("Toutes les ressources CSS et JavaScript sont accessibles", async () => {
+  const routes = [
+    "/app.js",
+    "/calendar.js",
+    "/billing.js",
+    "/enhancements.js",
+    "/styles.css",
+    "/zenstyle.css",
+    "/css/app.css",
+    "/css/calendar.css",
+    "/css/billing.css",
+    "/css/enhancements.css",
+    "/css/navigation.css",
+  ];
+
+  for (const route of routes) {
+    const response = await fetch(
+      baseUrl + route
+    );
+
+    assert.equal(
+      response.status,
+      200,
+      route
+    );
+
+    const expected = route.endsWith(".js")
+      ? "text/javascript; charset=utf-8"
+      : "text/css; charset=utf-8";
+
+    assert.equal(
+      response.headers.get("content-type"),
+      expected,
+      route
+    );
+
+    await response.arrayBuffer();
+  }
+});
+
+// Test 10 : méthode HEAD
+
+test("HEAD retourne les en-têtes sans contenu", async () => {
+  const response = await fetch(
+    baseUrl + "/",
+    {
+      method: "HEAD"
+    }
+  );
+
+  assert.equal(response.status, 200);
+
+  assert.ok(
+    Number(
+      response.headers.get("content-length")
+    ) > 0
+  );
+
+  assert.equal(
+    await response.text(),
+    ""
+  );
+});
+
+// Test 11 : refus des méthodes d'écriture
+
+test("Les fichiers statiques refusent les méthodes d'écriture", async () => {
+  const response = await fetch(
+    baseUrl + "/app.js",
+    {
+      method: "POST"
+    }
+  );
+
+  assert.equal(response.status, 405);
+
+  assert.equal(
+    response.headers.get("allow"),
+    "GET, HEAD"
+  );
+
+  await response.text();
+});
+
+// Test 12 : protection des fichiers internes
+
+test("Le serveur ne publie pas les fichiers internes", async () => {
+  const routes = [
+    "/server/index.cjs",
+    "/tests/server.test.cjs",
+    "/package.json",
+    "/README.md",
+    "/backups/test.json",
+    "/css/",
+    "/css/%2e%2e%2f.git/config",
+  ];
+
+  for (const route of routes) {
+    const response = await fetch(
+      baseUrl + route
+    );
+
+    assert.equal(
+      response.status,
+      404,
+      route
+    );
+
+    await response.text();
+  }
+});
