@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex, nofollow, noarchive" />
     <title>ClairCRM</title>
-    <link rel="stylesheet" href="zenstyle.css">
+    <link rel="stylesheet" href="zenstyle.css" />
     <link rel="stylesheet" href="styles.css" />
-    <link rel="stylesheet" href="calendar.css" />
-    <link rel="stylesheet" href="billing.css" />
-    <link rel="stylesheet" href="enhancements.css" />
-    <link rel="stylesheet" href="navigation.css" />
-    <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="css/calendar.css" />
+    <link rel="stylesheet" href="css/billing.css" />
+    <link rel="stylesheet" href="css/enhancements.css" />
+    <link rel="stylesheet" href="css/navigation.css" />
+    <link rel="stylesheet" href="css/app.css" />
     
   </head>
   <body>
@@ -209,20 +209,35 @@
     </main>
 
     <dialog id="formDialog">
-      <form method="dialog" id="entityForm">
-        <div class="dialog-head">
-          <h2 id="dialogTitle"></h2>
-          <button class="close" value="cancel">×</button>
-        </div>
+  <form method="dialog" id="entityForm">
+    <div class="dialog-head">
+      <h2 id="dialogTitle"></h2>
 
-        <div id="formFields" class="form-fields"></div>
-        <div class="form-actions">
-          <button class="secondary" value="cancel">Annuler</button>
+      <button
+        type="submit"
+        class="close"
+        value="cancel"
+        formnovalidate
+        aria-label="Fermer le formulaire"
+      >×</button>
+    </div>
 
-          <button class="primary">Enregistrer</button>
-        </div>
-      </form>
-    </dialog>
+    <div id="formFields" class="form-fields"></div>
+
+    <div class="form-actions">
+      <button
+        type="submit"
+        class="secondary"
+        value="cancel"
+        formnovalidate
+      >Annuler</button>
+
+      <button type="submit" class="primary">
+        Enregistrer
+      </button>
+    </div>
+  </form>
+</dialog>
     <script src="app.js"></script>
     <script src="calendar.js"></script>
     <script src="billing.js"></script>
