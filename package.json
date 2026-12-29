@@ -5,7 +5,8 @@
   "description": "Application locale de gestion commerciale",
   "scripts": {
     "test": "node --test",
-    "test:app": "node --test tests/app.test.cjs"
+    "test:app": "node --test tests/app.test.cjs",
+    "start": "node server/index.cjs"
   },
   "engines": {
     "node": ">=24"
