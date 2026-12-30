@@ -205,12 +205,11 @@ test("Un contact absent renvoie 404", async (t) => {
 });
 
 // TEST 8 : méthodes non autorisées
-
-test("Les méthodes d'écriture restent interdites", async (t) => {
+test("Les méthodes HTTP non autorisées restent interdites", async (t) => {
   const app = await setup(t);
 
   for (const method of [
-    "POST",
+    "PUT",
     "PATCH",
     "DELETE"
   ]) {
@@ -226,7 +225,7 @@ test("Les méthodes d'écriture restent interdites", async (t) => {
 
     assert.equal(
       res.headers.get("allow"),
-      "GET"
+      "GET, POST"
     );
 
     await res.text();
@@ -289,4 +288,355 @@ test("Un en-tête Host extérieur est refusé", async (t) => {
   );
 
   assert.equal(status, 403);
+});
+
+// Fonction utilitaire pour les requêtes d'écriture
+
+async function write(
+  app,
+  method,
+  route,
+  data,
+  headers = AUTH
+) {
+  const options = {
+    method,
+    headers: { ...headers }
+  };
+
+  if (data !== undefined) {
+    options.headers["Content-Type"] =
+      "application/json";
+
+    options.body = JSON.stringify(data);
+  }
+
+  return fetch(
+    app.url + route,
+    options
+  );
+}
+
+// TEST 11 : Création
+
+test("POST crée un contact et retourne son adresse", async (t) => {
+  const app = await setup(t);
+
+  const res = await write(
+    app,
+    "POST",
+    "/api/contacts",
+    { name: "Nouveau contact fictif" }
+  );
+
+  assert.equal(res.status, 201);
+
+  const contact = await res.json();
+
+  assert.equal(
+    contact.name,
+    "Nouveau contact fictif"
+  );
+
+  assert.equal(
+    res.headers.get("location"),
+    "/api/contacts/" + contact.id
+  );
+
+  const read = await fetch(
+    app.url + res.headers.get("location"),
+    { headers: AUTH }
+  );
+
+  assert.deepEqual(
+    await read.json(),
+    contact
+  );
+});
+
+// TEST 12 : Modification
+
+test("PATCH modifie uniquement les champs demandés", async (t) => {
+  const app = await setup(t);
+
+  const route =
+    "/api/contacts/" + app.contact.id;
+
+  const res = await write(
+    app,
+    "PATCH",
+    route,
+    {
+      company: "Entreprise fictive"
+    }
+  );
+
+  assert.equal(res.status, 200);
+
+  const updated = await res.json();
+
+  assert.equal(
+    updated.company,
+    "Entreprise fictive"
+  );
+
+  assert.equal(
+    updated.name,
+    app.contact.name
+  );
+
+  assert.equal(
+    updated.email,
+    app.contact.email
+  );
+});
+
+// TEST 13 : Suppression
+
+test("DELETE supprime le contact et retourne 204", async (t) => {
+  const app = await setup(t);
+
+  const route =
+    "/api/contacts/" + app.contact.id;
+
+  const res = await write(
+    app,
+    "DELETE",
+    route
+  );
+
+  assert.equal(res.status, 204);
+
+  assert.equal(
+    await res.text(),
+    ""
+  );
+
+  const read = await fetch(
+    app.url + route,
+    { headers: AUTH }
+  );
+
+  assert.equal(read.status, 404);
+
+  await read.text();
+});
+
+// TEST 14 : JSON invalide
+
+test("Un JSON invalide ou non objet est refusé", async (t) => {
+  const app = await setup(t);
+
+  for (const body of [
+    "{",
+    "null",
+    "[]",
+    "123"
+  ]) {
+    const res = await fetch(
+      app.url + "/api/contacts",
+      {
+        method: "POST",
+        headers: {
+          ...AUTH,
+          "Content-Type": "application/json"
+        },
+        body
+      }
+    );
+
+    assert.equal(res.status, 400);
+
+    await res.text();
+  }
+});
+
+// TEST 15 : Format interdit
+
+test("Un type de contenu non autorisé est refusé", async (t) => {
+  const app = await setup(t);
+
+  for (const headers of [
+    {
+      ...AUTH,
+      "Content-Type": "text/plain"
+    },
+    {
+      ...AUTH,
+      "Content-Type": "application/json",
+      "Content-Encoding": "gzip"
+    },
+  ]) {
+    const res = await fetch(
+      app.url + "/api/contacts",
+      {
+        method: "POST",
+        headers,
+        body: '{"name":"Fictif"}'
+      }
+    );
+
+    assert.equal(res.status, 415);
+
+    await res.text();
+  }
+});
+
+// TEST 16 : Taille maximale
+
+test("Une requête dépassant 16 Kio est refusée", async (t) => {
+  const app = await setup(t);
+
+  const res = await write(
+    app,
+    "POST",
+    "/api/contacts",
+    {
+      name: "x".repeat(17000)
+    }
+  );
+
+  assert.equal(res.status, 413);
+
+  await res.text();
+});
+
+// TEST 17 : Validation métier
+
+test("Les données métier invalides sont refusées sans création", async (t) => {
+  const app = await setup(t);
+
+  for (const data of [
+    { name: "" },
+    { name: "Fictif", id: 45 },
+    { name: "Fictif", email: "invalide" }
+  ]) {
+    const res = await write(
+      app,
+      "POST",
+      "/api/contacts",
+      data
+    );
+
+    assert.equal(res.status, 400);
+
+    await res.text();
+  }
+
+  const read = await fetch(
+    app.url + "/api/contacts",
+    { headers: AUTH }
+  );
+
+  assert.deepEqual(
+    await read.json(),
+    [app.contact]
+  );
+});
+
+// TEST 18 : Contact inexistant
+
+test("La modification et la suppression d'un contact absent renvoient 404", async (t) => {
+  const app = await setup(t);
+
+  const patch = await write(
+    app,
+    "PATCH",
+    "/api/contacts/999",
+    { name: "Fictif" }
+  );
+
+  assert.equal(patch.status, 404);
+
+  await patch.text();
+
+  const remove = await write(
+    app,
+    "DELETE",
+    "/api/contacts/999"
+  );
+
+  assert.equal(remove.status, 404);
+
+  await remove.text();
+});
+
+// TEST 19 : Écriture sans authentification
+
+test("Les opérations d'écriture sans jeton sont refusées", async (t) => {
+  const app = await setup(t);
+
+  const route =
+    "/api/contacts/" + app.contact.id;
+
+  for (const [method, target, data] of [
+    [
+      "POST",
+      "/api/contacts",
+      { name: "Fictif" }
+    ],
+    [
+      "PATCH",
+      route,
+      { name: "Fictif" }
+    ],
+    [
+      "DELETE",
+      route,
+      undefined
+    ],
+  ]) {
+    const res = await write(
+      app,
+      method,
+      target,
+      data,
+      {}
+    );
+
+    assert.equal(res.status, 401);
+
+    await res.text();
+  }
+
+  const read = await fetch(
+    app.url + "/api/contacts",
+    { headers: AUTH }
+  );
+
+  assert.deepEqual(
+    await read.json(),
+    [app.contact]
+  );
+});
+
+// TEST 20 : Origine extérieure
+
+test("Les opérations d'écriture depuis une origine extérieure sont refusées", async (t) => {
+  const app = await setup(t);
+
+  const res = await write(
+    app,
+    "POST",
+    "/api/contacts",
+    { name: "Fictif" },
+    {
+      ...AUTH,
+      Origin: "https://example.invalid"
+    }
+  );
+
+  assert.equal(res.status, 403);
+
+  await res.text();
+
+  const read = await fetch(
+    app.url + "/api/contacts",
+    { headers: AUTH }
+  );
+
+  assert.deepEqual(
+    await read.json(),
+    [app.contact]
+  );
 });

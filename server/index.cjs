@@ -131,7 +131,7 @@ function createServer(options = {}) {
     createContactsApi(options);
 
   return http.createServer(async (req, res) => {
-    if (handleContacts(req, res)) return;
+    if (await handleContacts(req, res)) return;
 
     // Route de vérification du serveur
 

@@ -1,7 +1,119 @@
 const { timingSafeEqual } = require("node:crypto");
+const { ValidationError } = require("./contacts.cjs");
 
 // ==================================================
-// CONFIGURATION DE L'API
+// CONFIGURATION
+// ==================================================
+
+const MAX_BODY_BYTES = 16 * 1024;
+
+// ==================================================
+// ERREURS HTTP
+// ==================================================
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+// ==================================================
+// LECTURE SECURISEE DU JSON
+// ==================================================
+
+function readJson(req) {
+  const type =
+    req.headers["content-type"] ?? "";
+
+  const encoding =
+    req.headers["content-encoding"];
+
+  if (
+    !/^application\/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?$/i.test(type) ||
+    (
+      encoding !== undefined &&
+      encoding.toLowerCase() !== "identity"
+    )
+  ) {
+    throw new HttpError(
+      415,
+      "Envoyer du JSON UTF-8 non compressé."
+    );
+  }
+
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    let exceeded = false;
+
+    const chunks = [];
+
+    req.on("data", chunk => {
+      if (exceeded) return;
+
+      size += chunk.length;
+
+      if (size > MAX_BODY_BYTES) {
+        exceeded = true;
+        chunks.length = 0;
+
+        reject(
+          new HttpError(
+            413,
+            "Requête trop volumineuse."
+          )
+        );
+
+        return;
+      }
+
+      chunks.push(chunk);
+    });
+
+    req.on("end", () => {
+      if (exceeded) return;
+
+      try {
+        const text = new TextDecoder(
+          "utf-8",
+          { fatal: true }
+        ).decode(
+          Buffer.concat(chunks)
+        );
+
+        resolve(JSON.parse(text));
+      } catch {
+        reject(
+          new HttpError(
+            400,
+            "JSON invalide."
+          )
+        );
+      }
+    });
+
+    req.on("error", () =>
+      reject(
+        new HttpError(
+          400,
+          "Lecture impossible."
+        )
+      )
+    );
+
+    req.on("aborted", () =>
+      reject(
+        new HttpError(
+          400,
+          "Requête interrompue."
+        )
+      )
+    );
+  });
+}
+
+// ==================================================
+// CONFIGURATION DE L'API CONTACTS
 // ==================================================
 
 function createContactsApi({
@@ -33,13 +145,30 @@ function createContactsApi({
   // ==================================================
 
   function json(res, status, payload) {
-    res.writeHead(status, {
-      "Content-Type": "application/json; charset=utf-8",
+    if (
+      res.destroyed ||
+      res.writableEnded
+    ) {
+      return;
+    }
+
+    const headers = {
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
-    });
+    };
 
-    res.end(JSON.stringify(payload));
+    if (status !== 204) {
+      headers["Content-Type"] =
+        "application/json; charset=utf-8";
+    }
+
+    res.writeHead(status, headers);
+
+    res.end(
+      status === 204
+        ? undefined
+        : JSON.stringify(payload)
+    );
   }
 
   // ==================================================
@@ -47,7 +176,8 @@ function createContactsApi({
   // ==================================================
 
   function authorized(req) {
-    const header = req.headers.authorization;
+    const header =
+      req.headers.authorization;
 
     if (typeof header !== "string") {
       return false;
@@ -70,7 +200,7 @@ function createContactsApi({
   // GESTION DES ROUTES CONTACTS
   // ==================================================
 
-  return function handleContacts(req, res) {
+  return async function handleContacts(req, res) {
     const url = req.url ?? "";
 
     if (
@@ -91,7 +221,7 @@ function createContactsApi({
       return true;
     }
 
-    // Contrôle de l'hôte et de l'origine
+    // Contrôle de l'origine et de l'hôte
 
     const expectedHost =
       "127.0.0.1:" + req.socket.localPort;
@@ -127,33 +257,61 @@ function createContactsApi({
       return true;
     }
 
-    // Seule la lecture est autorisée
-
-    if (req.method !== "GET") {
-      res.setHeader("Allow", "GET");
-
-      json(res, 405, {
-        error: "Méthode non autorisée"
-      });
-
-      return true;
-    }
-
     try {
 
-      // GET /api/contacts
+      // ==================================================
+      // ROUTES DE LA COLLECTION
+      // ==================================================
 
       if (url === "/api/contacts") {
-        json(
-          res,
-          200,
-          contacts.listContacts()
-        );
+
+        // GET : liste des contacts
+
+        if (req.method === "GET") {
+          json(
+            res,
+            200,
+            contacts.listContacts()
+          );
+        }
+
+        // POST : création d'un contact
+
+        else if (req.method === "POST") {
+          const input = await readJson(req);
+
+          if (res.destroyed) return true;
+
+          const contact =
+            contacts.createContact(input);
+
+          res.setHeader(
+            "Location",
+            "/api/contacts/" + contact.id
+          );
+
+          json(res, 201, contact);
+        }
+
+        // Autres méthodes interdites
+
+        else {
+          res.setHeader(
+            "Allow",
+            "GET, POST"
+          );
+
+          json(res, 405, {
+            error: "Méthode non autorisée"
+          });
+        }
 
         return true;
       }
 
-      // GET /api/contacts/:id
+      // ==================================================
+      // VALIDATION DE L'IDENTIFIANT
+      // ==================================================
 
       const match =
         /^\/api\/contacts\/([1-9]\d*)$/.exec(url);
@@ -169,30 +327,98 @@ function createContactsApi({
         return true;
       }
 
-      const contact = contacts.getContact(
-        Number(match[1])
-      );
+      const id = Number(match[1]);
 
-      if (!contact) {
-        json(res, 404, {
-          error: "Contact introuvable"
-        });
+      // ==================================================
+      // GET : LECTURE D'UN CONTACT
+      // ==================================================
 
-        return true;
+      if (req.method === "GET") {
+        const contact =
+          contacts.getContact(id);
+
+        if (contact) {
+          json(res, 200, contact);
+        } else {
+          json(res, 404, {
+            error: "Contact introuvable"
+          });
+        }
       }
 
-      json(res, 200, contact);
+      // ==================================================
+      // PATCH : MODIFICATION
+      // ==================================================
+
+      else if (req.method === "PATCH") {
+        const input = await readJson(req);
+
+        if (res.destroyed) return true;
+
+        const contact =
+          contacts.updateContact(id, input);
+
+        if (contact) {
+          json(res, 200, contact);
+        } else {
+          json(res, 404, {
+            error: "Contact introuvable"
+          });
+        }
+      }
+
+      // ==================================================
+      // DELETE : SUPPRESSION
+      // ==================================================
+
+      else if (req.method === "DELETE") {
+        if (contacts.deleteContact(id)) {
+          json(res, 204);
+        } else {
+          json(res, 404, {
+            error: "Contact introuvable"
+          });
+        }
+      }
+
+      // Autres méthodes interdites
+
+      else {
+        res.setHeader(
+          "Allow",
+          "GET, PATCH, DELETE"
+        );
+
+        json(res, 405, {
+          error: "Méthode non autorisée"
+        });
+      }
 
       return true;
 
     } catch (error) {
-      console.error(
-        "Erreur interne de l'API contacts."
-      );
 
-      json(res, 500, {
-        error: "Erreur interne du serveur"
-      });
+      if (error instanceof HttpError) {
+        json(res, error.status, {
+          error: error.message
+        });
+      }
+
+      else if (error instanceof ValidationError) {
+        json(res, 400, {
+          error: error.message
+        });
+      }
+
+      else {
+        console.error(
+          "Erreur interne de l'API contacts."
+        );
+
+        json(res, 500, {
+          error: "Erreur interne du serveur"
+        });
+      }
 
       return true;
     }
