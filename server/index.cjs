@@ -6,6 +6,10 @@ const {
   createContactsApi
 } = require("./contacts-api.cjs");
 
+const {
+  createSessionManager
+} = require("./session.cjs");
+
 // Configuration
 
 const HOST = "127.0.0.1";
@@ -127,10 +131,19 @@ async function serveAsset(req, res, asset) {
 // Création du serveur HTTP
 
 function createServer(options = {}) {
-  const handleContacts =
-    createContactsApi(options);
+  const sessions = createSessionManager({
+    token: options.token ?? null,
+    now: options.sessionNow ?? Date.now,
+  });
+
+  const handleContacts = createContactsApi({
+    ...options,
+    isSessionAuthorized: sessions.isAuthorized,
+  });
 
   return http.createServer(async (req, res) => {
+    if (sessions.handleSession(req, res)) return;
+
     if (await handleContacts(req, res)) return;
 
     // Route de vérification du serveur
