@@ -118,9 +118,9 @@ function readJson(req) {
 
 function createContactsApi({
   contacts = null,
-  token = null
+  token = null,
+  isSessionAuthorized = () => false
 } = {}) {
-
   if (
     (contacts === null) !== (token === null) ||
     (
@@ -179,9 +179,13 @@ function createContactsApi({
     const header =
       req.headers.authorization;
 
-    if (typeof header !== "string") {
-      return false;
-    }
+    if (header === undefined) {
+  return isSessionAuthorized(req);
+}
+
+if (typeof header !== "string") {
+  return false;
+}
 
     const match =
       /^Bearer ([a-f0-9]{64})$/.exec(header);
